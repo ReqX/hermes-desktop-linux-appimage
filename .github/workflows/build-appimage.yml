@@ -60,9 +60,11 @@ jobs:
             printf 'Explicit ref %s requested — skip guard bypassed.\n' "$hermes_ref"
           else
             # v0.23.1+ cannot be built with the legacy raw-builder path (OOM);
-            # without an explicit ref, stay on the npm era.
+            # without an explicit ref, stay on the npm era. Canary tags
+            # (canary.<stamp>-vX.Y.Z) are exempt: they build via desktop.py's
+            # --tag mode with a stable product identity and no claim gate.
             skip_pnpm_era=false
-            if [[ ! "$hermes_ref" =~ ^v2026\. ]]; then
+            if [[ ! "$hermes_ref" =~ ^v2026\. ]] && [[ ! "$hermes_ref" =~ ^canary\. ]]; then
               semver="${hermes_ref#v}"
               if ! printf '%s\n' "$semver" "0.23.0" | sort -V -C; then
                 skip_pnpm_era=true
@@ -142,10 +144,12 @@ jobs:
             # with node-deps, stages native deps, and emits a prepared.json
             # manifest the build phase consumes. This mirrors
             # .github/workflows/desktop-bundled-release.yml's linux-x64 job.
-            # --commit mode: version comes from the tag's pyproject (0.23.5),
-            # and no RELEASE_CLAIM_TAG / claim-object machinery is required —
-            # that gate only applies to --tag builds.
-            python3 scripts/bundles/desktop.py --commit "$HERMES_COMMIT" \
+            # --tag mode: for release AND canary tags. Canary tags carry their
+            # build timestamp in the name (no claim gate), give a stable
+            # product identity ("Hermes Light Canary" — userData dir survives
+            # every update) and a real semver. Stable tags would demand
+            # upstream's R2 claim ceremony, which we cannot satisfy.
+            python3 scripts/bundles/desktop.py --tag "$HERMES_REF" \
               --variant light --prepare-only \
               --work "$RUNNER_TEMP/desktop-job" \
               --cache "$GITHUB_WORKSPACE/.cache/desktop-inputs"
@@ -171,22 +175,13 @@ jobs:
           HERMES_SOURCE_REF: ${{ steps.source.outputs.hermes_ref }}
           PYTHONUTF8: "1"
         run: |
-          semver="${HERMES_SOURCE_REF#v}"
           if [[ -f pnpm-lock.yaml ]]; then
             # Build phase: consume the prepared manifest. Light variant = the
-            # remote-only client (no bundled python payload). --commit mode
-            # stamps pyproject's placeholder 0.0.0, so we override via
-            # builder_args (electron-builder keeps the LAST -c flag; the
-            # wrapper and validate_builder_identity both admit it).
-            # Unset HERMES_BUILD_COMMIT so product-identity skips the commit
-            # suffix — the app is plainly "Hermes Light" with a stable appId,
-            # not "Hermes Light <sha7>" which would rename it every build and
-            # orphan the user's Electron userData (settings) on each update.
-            # The stamp still records the exact commit via fromLocalGit.
-            env -u HERMES_BUILD_COMMIT python3 scripts/bundles/desktop.py \
+            # remote-only client (no bundled python payload). Canary --tag
+            # mode bakes the real canary semver itself — no version override.
+            python3 scripts/bundles/desktop.py \
               --prepared "$RUNNER_TEMP/desktop-job/prepared.json" \
-              --variant light \
-              -- -c.extraMetadata.version="$semver"
+              --variant light
           else
             GITHUB_SHA="$HERMES_SOURCE_SHA" GITHUB_REF_NAME="$HERMES_SOURCE_REF" \
               npm run build --workspace apps/desktop
@@ -239,14 +234,14 @@ jobs:
             exit 1
           fi
 
-          # Commit-mode builds stamp branch=null and source=commit-build (no
-          # release claim tag exists to name). Validate those instead of branch.
+          # Tag builds (stable/canary) stamp branch=null + version from the
+          # tag. Validate source and surface the version for the release notes.
           actual_source="$(jq -er '.source // "build"' "$stamp_file")"
-          if [[ "$actual_source" != "commit-build" ]]; then
-            printf 'Stamp source %s is not commit-build\n' "$actual_source" >&2
+          if [[ "$actual_source" != "build" && "$actual_source" != "commit-build" ]]; then
+            printf 'Unexpected stamp source %s\n' "$actual_source" >&2
             exit 1
           fi
-          actual_version="$(jq -r '.version // ""' "$stamp_file")"
+          actual_version="$(jq -r '.displayVersion // .version // ""' "$stamp_file")"
           printf 'Stamp: commit=%s source=%s version=%s\n' "$actual_commit" "$actual_source" "$actual_version"
 
           sha256="$(sha256sum "$staged" | awk '{print $1}')"
