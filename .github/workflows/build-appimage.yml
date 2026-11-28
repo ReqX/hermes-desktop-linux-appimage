@@ -174,11 +174,14 @@ jobs:
           semver="${HERMES_SOURCE_REF#v}"
           if [[ -f pnpm-lock.yaml ]]; then
             # Build phase: consume the prepared manifest. Light variant = the
-            # remote-only client (no bundled python payload). Desktop.py bakes
-            # the version from the tag itself, so no extraMetadata override.
+            # remote-only client (no bundled python payload). --commit mode
+            # stamps pyproject's placeholder 0.0.0, so we override via
+            # builder_args (electron-builder keeps the LAST -c flag; the
+            # wrapper and validate_builder_identity both admit it).
             python3 scripts/bundles/desktop.py \
               --prepared "$RUNNER_TEMP/desktop-job/prepared.json" \
-              --variant light
+              --variant light \
+              -- -c.extraMetadata.version="$semver"
           else
             GITHUB_SHA="$HERMES_SOURCE_SHA" GITHUB_REF_NAME="$HERMES_SOURCE_REF" \
               npm run build --workspace apps/desktop
