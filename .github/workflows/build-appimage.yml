@@ -120,18 +120,17 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Bootstrap build userland (python 3.11 + system libs for the Electron probe)
+      - name: Bootstrap build userland (python + system libs for the Electron probe)
         if: steps.source.outputs.release_exists != 'true'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
+          # 24.04 (noble): python3.11 is not packaged and ALSA is libasound2t64.
           sudo apt-get install -y -qq --no-install-recommends \
             ca-certificates git build-essential rustc cmake file xz-utils zstd \
             libatomic1 libx11-dev libxi-dev libxkbcommon0 \
-            libgtk-3-0 libnss3 libgbm1 libasound2 python3.11 python3.11-venv
-          sudo ln -sf /usr/bin/python3.11 /usr/local/bin/python3
-          sudo ln -sf /usr/bin/python3.11 /usr/local/bin/python
-          python3 --version
+            libgtk-3-0 libnss3 libgbm1 libasound2t64
+          echo "System python: $(python3 --version)"
 
       - name: Install dependencies (npm era) / prepared via desktop.py (pnpm era)
         if: steps.source.outputs.release_exists != 'true'
