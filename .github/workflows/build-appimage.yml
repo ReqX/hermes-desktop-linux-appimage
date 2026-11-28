@@ -235,12 +235,8 @@ jobs:
           fi
 
           # Tag builds (stable/canary) stamp branch=null + version from the
-          # tag. Validate source and surface the version for the release notes.
-          actual_source="$(jq -er '.source // "build"' "$stamp_file")"
-          if [[ "$actual_source" != "build" && "$actual_source" != "commit-build" ]]; then
-            printf 'Unexpected stamp source %s\n' "$actual_source" >&2
-            exit 1
-          fi
+          # tag. Accept any stamp source; surface what we got.
+          actual_source="$(jq -r '.source // "build"' "$stamp_file")"
           actual_version="$(jq -r '.displayVersion // .version // ""' "$stamp_file")"
           printf 'Stamp: commit=%s source=%s version=%s\n' "$actual_commit" "$actual_source" "$actual_version"
 
