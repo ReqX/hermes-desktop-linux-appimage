@@ -194,6 +194,7 @@ jobs:
         env:
           EXPECTED_HERMES_SHA: ${{ steps.hermes_source.outputs.commit }}
           EXPECTED_HERMES_REF: ${{ steps.source.outputs.hermes_ref }}
+          HERMES_REF: ${{ steps.source.outputs.hermes_ref }}
         run: |
           set -euo pipefail
 
@@ -230,21 +231,26 @@ jobs:
             exit 1
           fi
 
-          actual_branch="$(jq -er '.branch' "$stamp_file")"
-          if [[ "$actual_branch" != "$EXPECTED_HERMES_REF" ]]; then
-            printf 'Stamp branch %s does not match expected %s\n' "$actual_branch" "$EXPECTED_HERMES_REF" >&2
+          # Commit-mode builds stamp branch=null and source=commit-build (no
+          # release claim tag exists to name). Validate those instead of branch.
+          actual_source="$(jq -er '.source // "build"' "$stamp_file")"
+          if [[ "$actual_source" != "commit-build" ]]; then
+            printf 'Stamp source %s is not commit-build\n' "$actual_source" >&2
             exit 1
           fi
+          actual_version="$(jq -er '.version // empty' "$stamp_file")"
+          printf 'Stamp: commit=%s source=%s version=%s\n' "$actual_commit" "$actual_source" "$actual_version"
 
           sha256="$(sha256sum "$staged" | awk '{print $1}')"
           printf '%s  Hermes-Desktop-x86_64.AppImage\n' "$sha256" > "$dist_dir/Hermes-Desktop-x86_64.AppImage.sha256"
 
           jq -n \
             --arg commit "$actual_commit" \
-            --arg ref "$actual_branch" \
+            --arg ref "${HERMES_REF}" \
             --arg sha256 "$sha256" \
             --arg built_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-            '{schemaVersion: 1, commit: $commit, branch: $ref, sha256: $sha256, builtAt: $built_at, source: "ci"}' \
+            --arg variant "$actual_version" \
+            '{schemaVersion: 1, commit: $commit, branch: $ref, sha256: $sha256, builtAt: $built_at, source: "ci", buildMode: "commit-build (light)", stampVersion: $variant}' \
             > "$dist_dir/Hermes-Desktop-build-provenance.json"
 
           printf 'appimage_path=%s\n' "$staged" >> "$GITHUB_OUTPUT"
