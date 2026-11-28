@@ -54,24 +54,28 @@ jobs:
             exit 1
           fi
 
-          # v0.23.0+ switched upstream to pnpm; their pinned electron-builder
-          # alpha OOMs the module walk on 16GB runners (both linker modes
-          # tested 2026-11-11). Skip those tags until upstream fixes it.
-          # npm-era (buildable): CalVer tags (v2026.*) and SemVer <= 0.22.x
-          skip_pnpm_era=false
-          if [[ ! "$hermes_ref" =~ ^v2026\. ]]; then
-            semver="${hermes_ref#v}"
-            if ! printf '%s\n' "$semver" "0.23.0" | sort -V -C; then
-              skip_pnpm_era=true
+          # Bypass the pnpm-era skip guard when the caller explicitly names a tag.
+          # (v0.23.x needs the prepared two-phase build; see the package step.)
+          if [[ -n "$requested" ]]; then
+            printf 'Explicit ref %s requested — skip guard bypassed.\n' "$hermes_ref"
+          else
+            # v0.23.1+ cannot be built with the legacy raw-builder path (OOM);
+            # without an explicit ref, stay on the npm era.
+            skip_pnpm_era=false
+            if [[ ! "$hermes_ref" =~ ^v2026\. ]]; then
+              semver="${hermes_ref#v}"
+              if ! printf '%s\n' "$semver" "0.23.0" | sort -V -C; then
+                skip_pnpm_era=true
+              fi
             fi
-          fi
 
-          if [[ "$skip_pnpm_era" == "true" ]]; then
-            printf 'Skipping %s: pnpm-era release (>= v0.23.0) cannot be packaged until upstream fixes the electron-builder module walk.\n' "$hermes_ref"
-            printf 'hermes_ref=%s\n' "$hermes_ref" >> "$GITHUB_OUTPUT"
-            printf 'release_tag=desktop-%s\n' "$hermes_ref" >> "$GITHUB_OUTPUT"
-            printf 'release_exists=true\n' >> "$GITHUB_OUTPUT"
-            exit 0
+            if [[ "$skip_pnpm_era" == "true" ]]; then
+              printf 'Skipping %s: pnpm-era release; pass hermes_ref explicitly to force a prepared-pipeline build.\n' "$hermes_ref"
+              printf 'hermes_ref=%s\n' "$hermes_ref" >> "$GITHUB_OUTPUT"
+              printf 'release_tag=desktop-%s\n' "$hermes_ref" >> "$GITHUB_OUTPUT"
+              printf 'release_exists=true\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
 
           release_tag="desktop-$hermes_ref"
@@ -114,21 +118,43 @@ jobs:
         if: steps.source.outputs.release_exists != 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: "26"
+          node-version: "24"
 
-      - name: Install dependencies
+      - name: Bootstrap build userland (python 3.11 + system libs for the Electron probe)
+        if: steps.source.outputs.release_exists != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            ca-certificates git build-essential rustc cmake file xz-utils zstd \
+            libatomic1 libx11-dev libxi-dev libxkbcommon0 \
+            libgtk-3-0 libnss3 libgbm1 libasound2 python3.11 python3.11-venv
+          sudo ln -sf /usr/bin/python3.11 /usr/local/bin/python3
+          sudo ln -sf /usr/bin/python3.11 /usr/local/bin/python
+          python3 --version
+
+      - name: Install dependencies (npm era) / prepared via desktop.py (pnpm era)
         if: steps.source.outputs.release_exists != 'true'
         working-directory: hermes-agent
         run: |
           if [[ -f pnpm-lock.yaml ]]; then
-            pnpm_ver="$(node -e "try{console.log(require('./pm/lock.json').packages.pnpm.version)}catch(e){console.log('12.15.0')}")"
-            npm install -g "pnpm@$pnpm_ver"
-            # Hoisted (flat) node_modules: electron-builder's module walker OOMs on
-            # pnpm's default symlinked store layout.
-            pnpm install --frozen-lockfile --node-linker=hoisted --filter "{./apps/desktop}..."
+            # Upstream's own pipeline: desktop.py --prepare-only bootstraps the
+            # pinned toolchain (python/node/pnpm/uv via pm), installs the
+            # workspace with node-deps, stages native deps, and emits a
+            # prepared.json manifest the build phase consumes. This mirrors
+            # .github/workflows/desktop-bundled-release.yml's linux-x64 job.
+            python3 scripts/bundles/desktop.py --tag "$HERMES_REF" \
+              --release-commit "$HERMES_COMMIT" \
+              --variant light --prepare-only \
+              --work "$RUNNER_TEMP/desktop-job" \
+              --cache "$GITHUB_WORKSPACE/.cache/desktop-inputs"
           else
             npm ci --workspace apps/desktop --include-workspace-root --engine-strict=false
           fi
+        env:
+          HERMES_REF: ${{ steps.source.outputs.hermes_ref }}
+          HERMES_COMMIT: ${{ steps.hermes_source.outputs.commit }}
+          PYTHONUTF8: "1"
 
       - name: Apply dependency hotfix for legacy tag if needed
         if: steps.source.outputs.release_exists != 'true' && steps.source.outputs.hermes_ref == 'v2026.9.24'
@@ -136,34 +162,27 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts --workspaces=false lucide-react@0.577.0
 
-      - name: Build Hermes Desktop app
+      - name: Build Hermes Desktop app + package AppImage (prepared pipeline / npm era)
         if: steps.source.outputs.release_exists != 'true'
         working-directory: hermes-agent
         env:
           HERMES_SOURCE_SHA: ${{ steps.hermes_source.outputs.commit }}
           HERMES_SOURCE_REF: ${{ steps.source.outputs.hermes_ref }}
+          PYTHONUTF8: "1"
         run: |
+          semver="${HERMES_SOURCE_REF#v}"
           if [[ -f pnpm-lock.yaml ]]; then
-            GITHUB_SHA="$HERMES_SOURCE_SHA" GITHUB_REF_NAME="$HERMES_SOURCE_REF" \
-              pnpm --filter hermes run build
+            # Build phase: consume the prepared manifest. Light variant = the
+            # remote-only client (no bundled python payload). Desktop.py bakes
+            # the version from the tag itself, so no extraMetadata override.
+            python3 scripts/bundles/desktop.py \
+              --prepared "$RUNNER_TEMP/desktop-job/prepared.json" \
+              --variant light
           else
             GITHUB_SHA="$HERMES_SOURCE_SHA" GITHUB_REF_NAME="$HERMES_SOURCE_REF" \
               npm run build --workspace apps/desktop
-          fi
-
-      - name: Package Linux x86-64 AppImage
-        if: steps.source.outputs.release_exists != 'true'
-        working-directory: hermes-agent
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          HERMES_REF: ${{ steps.source.outputs.hermes_ref }}
-        run: |
-          semver="${HERMES_REF#v}"
-          mkdir -p apps/desktop/build
-          echo '{"type": "commonjs"}' > apps/desktop/build/package.json
-          if [[ -f pnpm-lock.yaml ]]; then
-            pnpm --filter hermes run builder -- --linux AppImage --x64 -c.extraMetadata.version="$semver"
-          else
+            mkdir -p apps/desktop/build
+            echo '{"type": "commonjs"}' > apps/desktop/build/package.json
             npm run builder --workspace apps/desktop -- --linux AppImage --x64 -c.extraMetadata.version="$semver"
           fi 
 
