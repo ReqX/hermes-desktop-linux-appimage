@@ -238,7 +238,7 @@ jobs:
             printf 'Stamp source %s is not commit-build\n' "$actual_source" >&2
             exit 1
           fi
-          actual_version="$(jq -er '.version // empty' "$stamp_file")"
+          actual_version="$(jq -r '.version // ""' "$stamp_file")"
           printf 'Stamp: commit=%s source=%s version=%s\n' "$actual_commit" "$actual_source" "$actual_version"
 
           sha256="$(sha256sum "$staged" | awk '{print $1}')"
