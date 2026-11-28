@@ -137,13 +137,15 @@ jobs:
         working-directory: hermes-agent
         run: |
           if [[ -f pnpm-lock.yaml ]]; then
-            # Upstream's own pipeline: desktop.py --prepare-only bootstraps the
-            # pinned toolchain (python/node/pnpm/uv via pm), installs the
-            # workspace with node-deps, stages native deps, and emits a
-            # prepared.json manifest the build phase consumes. This mirrors
+            # Upstream's own pipeline: desktop.py bootstraps the pinned
+            # toolchain (python/node/pnpm/uv via pm), installs the workspace
+            # with node-deps, stages native deps, and emits a prepared.json
+            # manifest the build phase consumes. This mirrors
             # .github/workflows/desktop-bundled-release.yml's linux-x64 job.
-            python3 scripts/bundles/desktop.py --tag "$HERMES_REF" \
-              --release-commit "$HERMES_COMMIT" \
+            # --commit mode: version comes from the tag's pyproject (0.23.5),
+            # and no RELEASE_CLAIM_TAG / claim-object machinery is required —
+            # that gate only applies to --tag builds.
+            python3 scripts/bundles/desktop.py --commit "$HERMES_COMMIT" \
               --variant light --prepare-only \
               --work "$RUNNER_TEMP/desktop-job" \
               --cache "$GITHUB_WORKSPACE/.cache/desktop-inputs"
