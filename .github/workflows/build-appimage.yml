@@ -178,7 +178,12 @@ jobs:
             # stamps pyproject's placeholder 0.0.0, so we override via
             # builder_args (electron-builder keeps the LAST -c flag; the
             # wrapper and validate_builder_identity both admit it).
-            python3 scripts/bundles/desktop.py \
+            # Unset HERMES_BUILD_COMMIT so product-identity skips the commit
+            # suffix — the app is plainly "Hermes Light" with a stable appId,
+            # not "Hermes Light <sha7>" which would rename it every build and
+            # orphan the user's Electron userData (settings) on each update.
+            # The stamp still records the exact commit via fromLocalGit.
+            env -u HERMES_BUILD_COMMIT python3 scripts/bundles/desktop.py \
               --prepared "$RUNNER_TEMP/desktop-job/prepared.json" \
               --variant light \
               -- -c.extraMetadata.version="$semver"
