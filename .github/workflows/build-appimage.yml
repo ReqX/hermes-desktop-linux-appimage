@@ -49,7 +49,7 @@ jobs:
             )"
           fi
 
-          if [[ ! "$hermes_ref" =~ ^v[0-9] ]]; then
+          if [[ ! "$hermes_ref" =~ ^(v[0-9]|v2026\.|canary\.) ]]; then
             printf 'Ref does not match a valid release tag: %s\n' "$hermes_ref" >&2
             exit 1
           fi
