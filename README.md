@@ -10,28 +10,26 @@ Autonomous Linux x86_64 AppImage build pipeline for [Nous Research Hermes Agent]
 
 ## Overview
 
-Official upstream releases of Hermes Agent package native desktop applications for macOS (`.dmg`) and Windows (`.msixbundle`), while Linux release legs remain unmaintained in upstream CI. 
-
-This repository maintains an independent, automated build pipeline that tracks official release tags, compiles the Electron application in ephemeral GitHub-hosted environments, and delivers verified, standalone AppImages for Linux desktops.
+Official Hermes Agent desktop releases target macOS and Windows first. This repository builds the Linux `x86_64` AppImage from upstream's own release tags using upstream's own build scripts, so it stays a faithful build of the source rather than a fork.
 
 ### Key Highlights
-- **100% Upstream Source:** Builds directly from official release tags of `NousResearch/hermes-agent`.
-- **Reproducible & Ephemeral:** Compiled on standard `ubuntu-24.04` GitHub runners with no pre-baked binary dependencies.
+- **100% Upstream Source:** Builds directly from official `canary.*` tags of `NousResearch/hermes-agent` — the same commits upstream smoke-tests before a stable.
+- **Reproducible & Ephemeral:** Compiled on stock GitHub-hosted runners from a clean checkout, with no pre-baked binaries.
 - **Supply-Chain Integrity:** Verifies Git commit SHA against internal metadata stamps (`install-stamp.json`) and publishes SHA-256 checksums alongside every release.
 - **Desktop Ready:** Single-file distribution ideal for immutable distributions (Bazzite, Fedora Atomic/Silverblue, SteamOS, openSUSE MicroOS) without host dependency pollution.
 
 ### Why this build is "light"
 
-Upstream ships a Linux AppImage too (~1 GB). Both are built from the same source and differ in one thing: theirs bundles a complete Hermes agent (Python runtime, virtualenv, TUI, web UI) so the app can run sessions locally. This build is the `light` variant — the GUI only, ~140 MB:
+Upstream ships a Linux AppImage too, about 1 GB. Both are built from the same source and differ in one thing: theirs bundles a complete Hermes agent (Python runtime, virtualenv, TUI, web UI) so the app can run sessions locally. This build is the `light` variant — the GUI only (current file size on the [Releases](https://github.com/ReqX/hermes-desktop-linux-appimage/releases) page):
 
 | | Official AppImage | This build |
 |---|---|---|
-| Size | ~1,015 MB | ~140 MB |
+| Size | ~1 GB | a fraction of that |
 | Contains | Electron + full local agent | Electron + GUI |
 | Autonomy | Sessions, tools and shell run on **your machine** | All of it runs on **your gateway server**; the app is a remote client |
 | Best for | Users without a server | Users who already run Hermes on a server (homelab, VPS, Tailscale) |
 
-If you want a self-contained local agent, use the official build. If you run Hermes on a server and only need the GUI, this one does the same job in a seventh of the download.
+If you want a self-contained local agent, use the official build. If you run Hermes on a server and only need the GUI, this one does the same job in a fraction of the download.
 
 ---
 
@@ -78,12 +76,13 @@ sha256sum -c Hermes-Desktop-x86_64.AppImage.sha256
 
 ## Build Automation Details
 
-The automated pipeline (`.github/workflows/build-appimage.yml`) executes daily at 12:00 UTC and on manual dispatch:
-1. Detects new stable releases on `NousResearch/hermes-agent` (supporting SemVer and CalVer schemes).
-2. Validates if an existing release tag has already been built to prevent redundant executions.
-3. Sets up Node.js 26+ runtime environment.
-4. Executes native electron-builder compilation for `x86_64`.
-5. Validates commit provenance, seals checksums, and publishes the GitHub release asset.
+The workflow in `.github/workflows/build-appimage.yml` runs on a daily schedule and on manual dispatch:
+
+1. Resolves the newest upstream `canary.*` tag and exits early if that tag already has a release here.
+2. Checks out the exact tag and runs upstream's own two-phase build (`scripts/bundles/desktop.py --variant light`), using the toolchain versions pinned by upstream — nothing in this repo pins compilers or runtimes.
+3. Verifies the commit embedded in the AppImage (`install-stamp.json`) matches the tag, publishes the AppImage with a `.sha256` checksum and a provenance file.
+
+The authoritative description of any given build is the workflow file itself and the `Hermes-Desktop-build-provenance.json` attached to each release, not this page.
 
 ---
 
