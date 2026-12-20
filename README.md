@@ -10,7 +10,7 @@ Autonomous Linux x86_64 AppImage build pipeline for [Nous Research Hermes Agent]
 
 ## Overview
 
-Official Hermes Agent desktop releases target macOS and Windows first. This repository builds the Linux `x86_64` AppImage from upstream's own release tags using upstream's own build scripts, so it stays a faithful build of the source rather than a fork.
+When this repository was created, official Hermes Agent desktop releases targeted macOS and Windows only; upstream has since added a Linux AppImage of its own (see below). This repository builds the Linux `x86_64` AppImage from upstream's own release tags using upstream's own build scripts, so it stays a faithful build of the source rather than a fork.
 
 ### Key Highlights
 - **100% Upstream Source:** Builds directly from official `canary.*` tags of `NousResearch/hermes-agent` — the same commits upstream smoke-tests before a stable.
@@ -20,7 +20,7 @@ Official Hermes Agent desktop releases target macOS and Windows first. This repo
 
 ### Why this build is "light"
 
-Upstream ships a Linux AppImage too, about 1 GB. Both are built from the same source and differ in one thing: theirs bundles a complete Hermes agent (Python runtime, virtualenv, TUI, web UI) so the app can run sessions locally. This build is the `light` variant — the GUI only (current file size on the [Releases](https://github.com/ReqX/hermes-desktop-linux-appimage/releases) page):
+Upstream now ships a Linux AppImage too, about 1 GB — it did not when this repository started. Both are built from the same source and differ in one thing: theirs bundles a complete Hermes agent (Python runtime, virtualenv, TUI, web UI) so the app can run sessions locally. This build is the `light` variant — the GUI only (current file size on the [Releases](https://github.com/ReqX/hermes-desktop-linux-appimage/releases) page):
 
 | | Official AppImage | This build |
 |---|---|---|
@@ -47,7 +47,7 @@ On immutable Linux distributions such as **Bazzite** or any modern desktop with 
    | **Asset Pattern** | `Hermes-Desktop-x86_64.AppImage` |
    | **Pre-releases** | Off |
 
-Gear Lever will automatically poll for new releases, prompt for updates, replace the binary cleanly, and maintain your desktop integration seamlessly.
+Gear Lever normally detects a GitHub update source on its own, by reading an `.upd_info` ELF section inside the AppImage. This build carries that section empty: upstream gives `light` builds no update feed by design, so there is nothing to detect and the three values above have to be entered once. After that Gear Lever polls for new releases, replaces the binary, and keeps the desktop integration.
 
 ---
 
