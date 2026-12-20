@@ -20,6 +20,19 @@ This repository maintains an independent, automated build pipeline that tracks o
 - **Supply-Chain Integrity:** Verifies Git commit SHA against internal metadata stamps (`install-stamp.json`) and publishes SHA-256 checksums alongside every release.
 - **Desktop Ready:** Single-file distribution ideal for immutable distributions (Bazzite, Fedora Atomic/Silverblue, SteamOS, openSUSE MicroOS) without host dependency pollution.
 
+### Why this build is "light"
+
+Upstream ships a Linux AppImage too (~1 GB). Both are built from the same source and differ in one thing: theirs bundles a complete Hermes agent (Python runtime, virtualenv, TUI, web UI) so the app can run sessions locally. This build is the `light` variant — the GUI only, ~140 MB:
+
+| | Official AppImage | This build |
+|---|---|---|
+| Size | ~1,015 MB | ~140 MB |
+| Contains | Electron + full local agent | Electron + GUI |
+| Autonomy | Sessions, tools and shell run on **your machine** | All of it runs on **your gateway server**; the app is a remote client |
+| Best for | Users without a server | Users who already run Hermes on a server (homelab, VPS, Tailscale) |
+
+If you want a self-contained local agent, use the official build. If you run Hermes on a server and only need the GUI, this one does the same job in a seventh of the download.
+
 ---
 
 ## Installation & Updates via Gear Lever
