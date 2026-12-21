@@ -38,16 +38,12 @@ If you want a self-contained local agent, use the official build. If you run Her
 On immutable Linux distributions such as **Bazzite** or any modern desktop with [Gear Lever](https://github.com/mijorus/gearlever) installed:
 
 1. Download the latest `Hermes-Desktop-x86_64.AppImage` from [Releases](https://github.com/ReqX/hermes-desktop-linux-appimage/releases).
-2. Open **Gear Lever** and import the AppImage.
-3. Under the application's update settings:
-   | Setting | Value |
-   |---|---|
-   | **Update Manager** | `GithubUpdater` |
-   | **Repository** | `ReqX/hermes-desktop-linux-appimage` |
-   | **Asset Pattern** | `Hermes-Desktop-x86_64.AppImage` |
-   | **Pre-releases** | Off |
+2. Open **Gear Lever** and import the AppImage, then **Move to app menu**.
+3. Open the entry's **Update** section. Gear Lever has already read the update source from the AppImage itself: the description reads *This application includes update information provided by the developer*, and the source is `ReqX/hermes-desktop-linux-appimage`.
 
-Gear Lever normally detects a GitHub update source on its own, by reading an `.upd_info` ELF section inside the AppImage. This build carries that section empty: upstream gives `light` builds no update feed by design, so there is nothing to detect and the three values above have to be entered once. After that Gear Lever polls for new releases, replaces the binary, and keeps the desktop integration.
+Nothing to configure. Gear Lever checks for new releases from this repository, replaces the binary, and keeps the desktop integration.
+
+AppImage built before this was embedded: set the update source by hand once — manager `GithubUpdater`, repository `ReqX/hermes-desktop-linux-appimage`, filename `Hermes-Desktop-x86_64.AppImage.zsync`, pre-releases off. After the first update the AppImage carries the source itself.
 
 ---
 
