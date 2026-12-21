@@ -254,6 +254,42 @@ jobs:
           actual_version="$(jq -r '.displayVersion // .version // ""' "$stamp_file")"
           printf 'Stamp: commit=%s source=%s version=%s\n' "$actual_commit" "$actual_source" "$actual_version"
 
+          # Embed the Gear Lever / AppImageSpec update string into the AppImage's
+          # existing .upd_info ELF slot so Gear Lever auto-configures its GitHub
+          # updater on import (UpdateManagerChecker reads this section).
+          #
+          # The AppImage is an ELF stub followed by a SquashFS image: objcopy
+          # rewrites the ELF and DROPS the squashfs (verified: 138 MB -> 944 KB).
+          # So write in place, into the slot's own file offset, padded to its size.
+          upd_info_line="$(readelf -S --wide "$staged" | awk '/\.upd_info/ {print; exit}')"
+          upd_info_off=$((16#$(printf '%s' "$upd_info_line" | awk '{print $5}')))
+          upd_info_size=$((16#$(printf '%s' "$upd_info_line" | awk '{print $6}')))
+          if [[ "$upd_info_size" -lt 64 ]]; then
+            printf 'Refusing to embed: .upd_info slot too small (%s bytes)\n' "$upd_info_size" >&2
+            exit 1
+          fi
+          upd_info="gh-releases-zsync|ReqX|hermes-desktop-linux-appimage|latest|Hermes-Desktop-x86_64.AppImage.zsync"
+          if [[ "${#upd_info}" -ge "$upd_info_size" ]]; then
+            printf 'Update string (%s chars) exceeds .upd_info slot (%s bytes)\n' "${#upd_info}" "$upd_info_size" >&2
+            exit 1
+          fi
+          { printf '%s' "$upd_info"; head -c $((upd_info_size - ${#upd_info})) /dev/zero; } | \
+            dd of="$staged" bs=1 seek="$upd_info_off" conv=notrunc status=none
+          embedded="$(readelf --string-dump=.upd_info --wide "$staged" | sed -n 's/^ *\[[^]]*\] *//p' | head -1)"
+          if [[ "$embedded" != "$upd_info" ]]; then
+            printf '.upd_info readback mismatch: %s\n' "$embedded" >&2
+            exit 1
+          fi
+
+          # zsync control file for Gear Lever's delta path. Must be generated AFTER
+          # the embed: Gear Lever compares the zsync header SHA-1 against the
+          # installed file, so the AppImage bytes have to be final here.
+          sudo apt-get install -y -qq zsync >/dev/null
+          (cd "$dist_dir" && zsyncmake -b "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Hermes-Desktop-x86_64.AppImage" \
+              -u -o Hermes-Desktop-x86_64.AppImage.zsync Hermes-Desktop-x86_64.AppImage)
+
+          # Checksum + provenance are computed AFTER the embed so they describe the
+          # published bytes, not the pre-embed build output.
           sha256="$(sha256sum "$staged" | awk '{print $1}')"
           printf '%s  Hermes-Desktop-x86_64.AppImage\n' "$sha256" > "$dist_dir/Hermes-Desktop-x86_64.AppImage.sha256"
 
