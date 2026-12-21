@@ -281,12 +281,21 @@ jobs:
             exit 1
           fi
 
-          # zsync control file for Gear Lever's delta path. Must be generated AFTER
-          # the embed: Gear Lever compares the zsync header SHA-1 against the
-          # installed file, so the AppImage bytes have to be final here.
+          # zsync control file for Gear Lever. Must be generated AFTER the embed:
+          # Gear Lever compares the zsync header SHA-1 against the installed file.
+          # Flag order per zsyncmake(1): -u takes the download URL, -b is the
+          # BLOCKSIZE (not a URL), -o the output, then the input file.
           sudo apt-get install -y -qq zsync >/dev/null
-          (cd "$dist_dir" && zsyncmake -b "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Hermes-Desktop-x86_64.AppImage" \
-              -u -o Hermes-Desktop-x86_64.AppImage.zsync Hermes-Desktop-x86_64.AppImage)
+          (cd "$dist_dir" && zsyncmake \
+              -u "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Hermes-Desktop-x86_64.AppImage" \
+              -o Hermes-Desktop-x86_64.AppImage.zsync Hermes-Desktop-x86_64.AppImage)
+          # A wrong flag order makes zsyncmake read a nonexistent file and emit a
+          # control file with Length 0 and the SHA-1 of empty input — refuse that.
+          zsync_len="$(awk '/^Length:/ {print $2}' "$dist_dir/Hermes-Desktop-x86_64.AppImage.zsync")"
+          if [[ "$zsync_len" != "$(stat -c %s "$staged")" ]]; then
+            printf 'zsync Length %s != AppImage size %s — bad zsyncmake invocation\n' "$zsync_len" "$(stat -c %s "$staged")" >&2
+            exit 1
+          fi
 
           # Checksum + provenance are computed AFTER the embed so they describe the
           # published bytes, not the pre-embed build output.
@@ -338,4 +347,5 @@ jobs:
             --notes "$notes" \
             "$DIST_DIR/Hermes-Desktop-x86_64.AppImage" \
             "$DIST_DIR/Hermes-Desktop-x86_64.AppImage.sha256" \
+            "$DIST_DIR/Hermes-Desktop-x86_64.AppImage.zsync" \
             "$DIST_DIR/Hermes-Desktop-build-provenance.json"
